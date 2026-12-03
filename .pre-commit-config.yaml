@@ -1,0 +1,41 @@
+# Fixers match only files that exist solely in this fork. Upstream's code is not formatted with these
+# tools, and reformatting it would make every port onto a new upstream tag conflict.
+# The test suite is left out so that an expected-fail test can be its own commit; run `task test`.
+repos:
+  - repo: https://github.com/pre-commit/pre-commit-hooks
+    rev: v6.0.0
+    hooks:
+      - id: check-added-large-files
+      - id: check-merge-conflict
+      - id: check-toml
+      - id: check-yaml
+      - id: detect-private-key
+      - id: trailing-whitespace
+        files: ^(scripts/|taskfile\.yml$|\.pre-commit-config\.yaml$)
+      - id: end-of-file-fixer
+        files: ^(scripts/|taskfile\.yml$|\.pre-commit-config\.yaml$)
+  - repo: https://github.com/gitleaks/gitleaks
+    rev: v8.30.1
+    hooks:
+      - id: gitleaks
+  - repo: https://github.com/astral-sh/ruff-pre-commit
+    rev: v0.15.7
+    hooks:
+      - id: ruff-check
+        args: [--fix]
+        files: ^scripts/
+      - id: ruff-format
+        files: ^scripts/
+  - repo: https://github.com/google/yamlfmt
+    rev: v0.21.0
+    hooks:
+      - id: yamlfmt
+        files: ^(taskfile\.yml|\.pre-commit-config\.yaml)$
+  - repo: local
+    hooks:
+      - id: zsh-syntax
+        name: zsh syntax
+        language: system
+        # zsh -n parses only its first argument.
+        entry: zsh -fc 'for f; do zsh -n "$f" || exit 1; done' --
+        files: \.zsh$
