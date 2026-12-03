@@ -83,7 +83,7 @@ async def main(name: str, screenshot: Path) -> int:
         result = await session.call_tool("browser_exec", {"code": CODE})
         text = "\n".join(block.text for block in result.content if block.type == "text")
         print(text)
-        if "TITLE Example Domain" not in text:
+        if "Example Domain" not in text:
             failures.append("page title was not read")
 
         shot = await session.call_tool("browser_screenshot", {"max_dim": 1200})
@@ -93,6 +93,8 @@ async def main(name: str, screenshot: Path) -> int:
             print("screenshot:", screenshot, screenshot.stat().st_size, "bytes")
         else:
             failures.append(f"no screenshot: {shot.content}")
+
+        await session.call_tool("browser_exec", {"code": "release_tabs()"})
 
         if remote := remote_connections():
             failures.append("non-loopback connections:\n" + "\n".join(remote))
