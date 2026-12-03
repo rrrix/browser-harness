@@ -696,6 +696,7 @@ def ensure_daemon(wait=None, name=None, env=None):
         )
 
     import subprocess, sys
+    from .auto_approve import from_env as auto_approver
     startup_wait, approval_wait = _daemon_wait_windows(wait, local)
     # Remote/CDP daemons retain the normal 60s startup bound. Only a local
     # Chrome handshake displaying the per-connection approval sheet removes a
@@ -736,6 +737,7 @@ def ensure_daemon(wait=None, name=None, env=None):
         spawned = time.monotonic()
         deadline = spawned + startup_wait
         hinted = not local
+        auto_approve = auto_approver(e) if local else None
         approval_waiting = False
         pending_died = False
         while deadline is None or time.monotonic() < deadline:
@@ -753,6 +755,8 @@ def ensure_daemon(wait=None, name=None, env=None):
             if local and not approval_waiting and log_tail.startswith("handshake-wait"):
                 approval_waiting = True
                 deadline = None if approval_wait is None else max(deadline, spawned + approval_wait)
+            if auto_approve is not None and log_tail.startswith("handshake-wait"):
+                auto_approve()
             if not hinted and time.monotonic() - spawned > 2 and log_tail.startswith("handshake-wait"):
                 daemon_name = name or NAME
                 approve_command = (

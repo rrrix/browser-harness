@@ -88,9 +88,19 @@ _BROWSER_PROCESSES = tuple(dict.fromkeys(
        "Brave Browser Beta", "Brave Browser Nightly", "Microsoft Edge Beta", "Microsoft Edge Dev",
        "Microsoft Edge Canary", "Helium"]
 ))
-_APPLESCRIPT = _APPLESCRIPT.replace(
-    "__BROWSERS__", ", ".join(f'"{name}"' for name in _BROWSER_PROCESSES)
-)
+_APPLESCRIPT_TEMPLATE = _APPLESCRIPT
+
+
+def _approval_script(browsers) -> str:
+    unknown = [name for name in browsers if name not in _BROWSER_PROCESSES]
+    if unknown:
+        raise ValueError(f"not a supported browser process: {', '.join(unknown)}")
+    return _APPLESCRIPT_TEMPLATE.replace(
+        "__BROWSERS__", ", ".join(f'"{name}"' for name in browsers)
+    )
+
+
+_APPLESCRIPT = _approval_script(_BROWSER_PROCESSES)
 
 
 def _accessibility_trusted():
@@ -136,8 +146,11 @@ def _any_toggle_enabled() -> bool:
     return bool(remote_debugging_toggle_profiles())
 
 
-def approve_remote_debugging() -> tuple[str, str | None]:
-    """Click Chrome's exact per-connection Allow sheet without activating Chrome."""
+def approve_remote_debugging(browsers=None) -> tuple[str, str | None]:
+    """Click Chrome's exact per-connection Allow sheet without activating Chrome.
+
+    `browsers` limits the search to those process names; the default is every supported browser."""
+    script = _APPLESCRIPT if browsers is None else _approval_script(browsers)
     if platform.system() != "Darwin":
         return "unsupported", "mac-approve is only available on macOS"
 
@@ -157,7 +170,7 @@ def approve_remote_debugging() -> tuple[str, str | None]:
     try:
         completed = subprocess.run(
             ["osascript"],
-            input=_APPLESCRIPT,
+            input=script,
             text=True,
             capture_output=True,
             timeout=5,
