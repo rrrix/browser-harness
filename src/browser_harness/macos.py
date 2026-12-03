@@ -52,9 +52,11 @@ end using terms from
 set resultText to "not-found"
 set browserNames to {__BROWSERS__}
 tell application "System Events"
+    -- Asking System Events about a process that is not running can take seconds.
+    set runningNames to name of every process
     repeat with browserName in browserNames
         if resultText is "ready" then exit repeat
-        if exists process browserName then
+        if runningNames contains (contents of browserName) then
             tell process browserName
                 repeat with w in windows
                     try
@@ -114,6 +116,12 @@ _ACCESSIBILITY_DETAIL = (
 )
 
 
+_TIMEOUT_DETAIL = (
+    "System Events did not answer within 5 seconds; allow the app launching browser-harness to control "
+    "System Events in System Settings > Privacy & Security > Automation, then retry"
+)
+
+
 def _google_chrome_root() -> Path:
     return Path.home() / "Library/Application Support/Google/Chrome"
 
@@ -156,6 +164,8 @@ def approve_remote_debugging() -> tuple[str, str | None]:
             check=False,
         )
     except subprocess.TimeoutExpired:
+        if _accessibility_trusted():
+            return "timeout", _TIMEOUT_DETAIL
         return "accessibility-required", _ACCESSIBILITY_DETAIL
     except (OSError, subprocess.SubprocessError) as exc:
         return "error", str(exc)

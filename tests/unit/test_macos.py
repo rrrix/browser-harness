@@ -107,6 +107,7 @@ def test_mac_approve_cli_treats_ready_as_success(monkeypatch, capsys):
 def test_mac_approve_maps_pending_accessibility_consent_to_guidance(monkeypatch):
     monkeypatch.setattr(macos.platform, "system", lambda: "Darwin")
     _no_ready_daemon(monkeypatch)
+    monkeypatch.setattr(macos, "_accessibility_trusted", lambda: None)
     _enable_chrome_toggle(monkeypatch)
     monkeypatch.setattr(
         macos.subprocess,
