@@ -1,0 +1,68 @@
+version: "3"
+
+vars:
+  TOOL_PYTHON: "{{.HOME}}/.local/share/uv/tools/browser-use/bin/python"
+  BROWSER_USE_RAW: repos/browser-use/browser-use/contents/pyproject.toml
+
+tasks:
+  default:
+    silent: true
+    cmd: task --list
+
+  check:
+    desc: Compare the installed versions with upstream releases and pull requests
+    silent: true
+    vars:
+      LATEST:
+        sh: gh api repos/browser-use/browser-use/releases/latest --jq .tag_name
+    cmds:
+      - uv tool list --show-with --show-version-specifiers | grep '^browser-use'
+      - echo "newest browser-use release {{.LATEST}}"
+      - curl -fsS https://pypi.org/pypi/browser-use/json | yq -p json '"newest browser-use on PyPI " + .info.version'
+      - |
+        gh api '{{.BROWSER_USE_RAW}}?ref={{.LATEST}}' -H 'Accept: application/vnd.github.raw' \
+          | yq -p toml '.project.dependencies[] | select(test("^browser-harness=="))'
+      - for: ["818", "794"]
+        cmd: gh pr view {{.ITEM}} -R browser-use/browser-harness --json number,state,title --jq '"#\(.number) \(.state) \(.title)"'
+
+  test:
+    desc: Run the unit tests
+    env:
+      BH_HOME: "{{.HOME}}/.local/share/browser-harness/test"
+    cmd: uv run --quiet --python 3.13 --no-project --with-editable . --with pytest --with mcp==2.1.1 pytest -q tests/unit
+
+  port:
+    desc: "Carry the patches onto the harness that a browser-use release pins (TAG=1.0.11)"
+    requires:
+      vars: [TAG]
+    cmd: ./scripts/port-patches.zsh {{.TAG}}
+
+  install:
+    desc: "Install a browser-use release with this branch's pushed harness (TAG=1.0.11)"
+    requires:
+      vars: [TAG]
+    vars:
+      BROWSER_USE_COMMIT:
+        sh: gh api repos/browser-use/browser-use/commits/{{.TAG}} --jq .sha
+      LOCK_DATE:
+        sh: |
+          gh api '{{.BROWSER_USE_RAW}}?ref={{.TAG}}' -H 'Accept: application/vnd.github.raw' \
+            | yq -p toml '.tool.uv.exclude-newer'
+      HARNESS_COMMIT:
+        sh: git rev-parse HEAD
+    preconditions:
+      - sh: git merge-base --is-ancestor HEAD '@{upstream}'
+        msg: The current commit is not on the fork; push the branch first
+    cmd: >-
+      uv tool install --reinstall --python 3.13 --exclude-newer {{.LOCK_DATE}}
+      "browser-use @ git+https://github.com/browser-use/browser-use@{{.BROWSER_USE_COMMIT}}"
+      --with "browser-harness @ git+https://github.com/rrrix/browser-harness@{{.HARNESS_COMMIT}}"
+
+  verify:
+    desc: Drive a registered MCP server end to end (SERVER=browser-use-chromium)
+    vars:
+      SERVER: '{{.SERVER | default "browser-use-chromium"}}'
+      OUT: "{{.HOME}}/.local/share/browser-harness/smoke"
+    cmds:
+      - mkdir -p {{.OUT}}
+      - "{{.TOOL_PYTHON}} -I scripts/mcp_smoke.py {{.SERVER}} {{.OUT}}/{{.SERVER}}.png"
